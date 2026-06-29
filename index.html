@@ -290,17 +290,40 @@ const $=s=>document.querySelector(s);
 const main=$('#main');
 
 /* ============ storage helpers ============ */
-async function save(){
-  if(role!=='org'||!S) return;
-  try{ await window.storage.set(KEY, JSON.stringify(S), true); syncOk=true; }
-  catch(e){ syncOk=false; }
-  updateBadge();
+const FIREBASE_DB_URL="https://copa-mercado-default-rtdb.firebaseio.com";
+let saveQueue=Promise.resolve();
+
+function save(){
+  if(role!=='org'||!S) return Promise.resolve();
+  const payload=JSON.stringify(S);
+  saveQueue=saveQueue.catch(()=>{}).then(async()=>{
+    try{
+      const r=await fetch(`${FIREBASE_DB_URL}/${KEY}.json`,{
+        method:'PUT', headers:{'Content-Type':'application/json'}, body:payload
+      });
+      if(!r.ok) throw new Error('Falha ao salvar');
+      syncOk=true;
+    }catch(e){ syncOk=false; }
+    updateBadge();
+  });
+  return saveQueue;
 }
 async function loadShared(){
-  try{ const r=await window.storage.get(KEY,true); syncOk=true; return r&&r.value?JSON.parse(r.value):null; }
+  try{
+    const r=await fetch(`${FIREBASE_DB_URL}/${KEY}.json`,{cache:'no-store'});
+    if(!r.ok) throw new Error('Falha ao carregar');
+    syncOk=true;
+    return await r.json();
+  }
   catch(e){ syncOk=false; return null; }
 }
-async function clearShared(){ try{ await window.storage.delete(KEY,true);}catch(e){} }
+async function clearShared(){
+  try{
+    const r=await fetch(`${FIREBASE_DB_URL}/${KEY}.json`,{method:'DELETE'});
+    if(!r.ok) throw new Error('Falha ao apagar');
+    syncOk=true;
+  }catch(e){ syncOk=false; }
+}
 
 /* ============ utils ============ */
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
